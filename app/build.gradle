@@ -1,4 +1,4 @@
 plugins { id 'com.android.application' }
 android { namespace 'com.fbsolutions.miportal'; compileSdk 35
- defaultConfig { applicationId 'com.fbsolutions.miportal.clean'; minSdk 28; targetSdk 35; versionCode 3; versionName '1.2' }
+ defaultConfig { applicationId 'com.fbsolutions.miportal.clean'; minSdk 28; targetSdk 35; versionCode 4; versionName "1.3" }
 }
