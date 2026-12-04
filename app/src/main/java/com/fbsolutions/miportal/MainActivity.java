@@ -31,7 +31,7 @@ public class MainActivity extends Activity {
  int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}
  android.graphics.drawable.GradientDrawable bg(int a,int b,int radius){android.graphics.drawable.GradientDrawable d=new android.graphics.drawable.GradientDrawable(android.graphics.drawable.GradientDrawable.Orientation.TL_BR,new int[]{a,b});d.setCornerRadius(dp(radius));return d;}
  TextView heading(String value,int size,int color){TextView t=new TextView(this);t.setText(value);t.setTextSize(size);t.setTextColor(color);t.setGravity(17);return t;}
- LinearLayout panel(){night=getPreferences(0).getBoolean("night",false);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(dp(16),dp(20),dp(16),dp(16));l.setBackground(bg(night?0xff101b30:0xffeaf3ff,night?0xff192c45:0xfff8fbff,0));return l;}
+ LinearLayout panel(){night=getPreferences(0).getBoolean("night",false);LinearLayout l=new LinearLayout(this);l.setOrientation(1);l.setPadding(dp(16),dp(68),dp(16),dp(16));l.setBackground(bg(night?0xff101b30:0xffeaf3ff,night?0xff192c45:0xfff8fbff,0));return l;}
  void button(LinearLayout l,String s,Runnable r){Button b=new Button(this);b.setText(s);b.setAllCaps(false);b.setOnClickListener(v->r.run());l.addView(b);}
  String[] names(){java.util.ArrayList<String> a=new java.util.ArrayList<>();accounts.keys().forEachRemaining(a::add);return a.toArray(new String[0]);}
  void choose(java.util.function.Consumer<String> action){String[] a=names();if(a.length==0){edit(null);return;}new AlertDialog.Builder(this).setTitle("Seleccionar usuario").setItems(java.util.Arrays.stream(a).map(n->labels.optString(n,n)).toArray(String[]::new),(d,i)->action.accept(a[i])).show();}
