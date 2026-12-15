@@ -21,12 +21,13 @@ public class MainActivity extends Activity {
  if(!ks.containsAlias("portal")){KeyGenerator g=KeyGenerator.getInstance("AES","AndroidKeyStore");g.init(new KeyGenParameterSpec.Builder("portal",3).setBlockModes("GCM").setEncryptionPaddings("NoPadding").build());g.generateKey();}
  return (javax.crypto.SecretKey)ks.getKey("portal",null);
  }
- void save() throws Exception {Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());String v=Base64.encodeToString(c.getIV(),2)+":"+Base64.encodeToString(c.doFinal(new JSONObject().put("accounts",accounts).put("emails",emails).put("labels",labels).toString().getBytes("UTF-8")),2);if(!getPreferences(0).edit().putString("vault",v).commit())throw new Exception("save");}
+ void save() throws Exception {storeVault(true);}
+ void storeVault(boolean sync) throws Exception {Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.ENCRYPT_MODE,key());String v=Base64.encodeToString(c.getIV(),2)+":"+Base64.encodeToString(c.doFinal(new JSONObject().put("accounts",accounts).put("emails",emails).put("labels",labels).toString().getBytes("UTF-8")),2);if(!getPreferences(0).edit().putString("vault",v).putString("dirty","pending").commit())throw new Exception("save");if(sync)queueCopy();}
  void load() throws Exception {String v=getPreferences(0).getString("vault","");if(v.isEmpty())return;String[] p=v.split(":");Cipher c=Cipher.getInstance("AES/GCM/NoPadding");c.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(p[0],2)));JSONObject data=new JSONObject(new String(c.doFinal(Base64.decode(p[1],2)),"UTF-8")); if(data.optJSONObject("accounts")!=null){accounts=data.getJSONObject("accounts");emails=data.optJSONObject("emails");if(emails==null)emails=new JSONObject();labels=data.optJSONObject("labels");if(labels==null)labels=new JSONObject();}else accounts=data;}
  void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  public void onCreate(Bundle b){super.onCreate(b);getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);try{load();unlock();}catch(Exception e){msg("No se pueden abrir las credenciales");finish();}}
  void unlock(){android.app.KeyguardManager k=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);if(k.isDeviceSecure()){Intent i=k.createConfirmDeviceCredentialIntent("Mi Portal Trablisa","Confirma tu identidad");if(i!=null){startActivityForResult(i,42);return;}}msg("Configura un bloqueo de pantalla para proteger tus credenciales");finish();}
- @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT||request==IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme()))copyPassword(request==EXPORT,data.getData());return;}if(request==724){savePdfResult(result,data);return;}if(request==42){if(result==RESULT_OK){home();handleIncoming(getIntent());}else finish();}}
+ @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT||request==IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme()))copyPassword(request==EXPORT,data.getData());return;}if(request==724){savePdfResult(result,data);return;}if(request==42){if(result==RESULT_OK){home();if(prefs().contains("dirty"))queueCopy();handleIncoming(getIntent());}else finish();}}
  void handleIncoming(Intent i){if(i==null)return;String url=null;if(Intent.ACTION_VIEW.equals(i.getAction()))url=i.getDataString();else if(Intent.ACTION_SEND.equals(i.getAction())){String s=i.getStringExtra(Intent.EXTRA_TEXT);if(s!=null){java.util.regex.Matcher m=java.util.regex.Pattern.compile("https://[^\\s<>\"']+").matcher(s);while(m.find()){if(trusted(m.group())){url=m.group();break;}}}}if(url==null||!trusted(url))return;final String link=url;choose(n->{new AlertDialog.Builder(this).setTitle("Abrir recuperación").setMessage("Confirma el usuario y el enlace de recuperación antes de continuar.").setNegativeButton("Cancelar",null).setPositiveButton("Abrir",(d,j)->{if(!n.equals(selected)||pending==null) {selected=n;pending=nextPassword();} recoveryMode=false;resetSubmitted=false;resetAuthorized=true;verification=0;portal(link);}).show();});}
  boolean night=false;
  int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}
@@ -39,7 +40,7 @@ public class MainActivity extends Activity {
  LinearLayout compactRow(LinearLayout parent){LinearLayout r=new LinearLayout(this);r.setOrientation(0);r.setBaselineAligned(false);r.setGravity(android.view.Gravity.CENTER_VERTICAL);parent.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
  void small(LinearLayout r,String label,Runnable action){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(12);b.setGravity(android.view.Gravity.CENTER);b.setIncludeFontPadding(false);b.setMaxLines(2);b.setEllipsize(android.text.TextUtils.TruncateAt.END);b.setTextColor(0xffffffff);b.setBackground(bg(0xff174a80,0xff2474ae,12));b.setPadding(4,0,4,0);b.setMinHeight(0);b.setMinimumHeight(0);b.setOnClickListener(v->action.run());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);lp.setMargins(dp(3),dp(4),dp(3),dp(4));r.addView(b,lp);}
  void space(LinearLayout l){l.addView(new android.view.View(this),new LinearLayout.LayoutParams(1,(int)(40*getResources().getDisplayMetrics().density)));}
- void home(){LinearLayout l=panel();LinearLayout top=compactRow(l);small(top,"Copias · Drive",this::copies);small(top,night?"☀ Día":"☾ Noche",()->{getPreferences(0).edit().putBoolean("night",!night).apply();home();});TextView t=heading("TRABLISA",34,0xffffffff);t.setTypeface(null,1);t.setBackground(bg(0xff082b50,0xff17649b,18));t.setPadding(0,dp(24),0,dp(24));l.addView(t);l.addView(heading("Portal del empleado",24,night?0xffffffff:0xff12365b));space(l);LinearLayout r=compactRow(l);small(r,"Acceder al portal",()->choose(n->{selected=n;pending=null;verification=0;resetSubmitted=false;resetAuthorized=false;expiryPrompted=false;recoveryMode=false;portal();}));small(r,"Añadir usuario",()->edit(null));LinearLayout r2=compactRow(l);small(r2,"Editar usuario",()->choose(this::edit));small(r2,"Eliminar usuario",()->choose(n->new AlertDialog.Builder(this).setMessage("¿Eliminar "+n+"?").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,i)->{try{accounts.remove(n);emails.remove(n);labels.remove(n);save();}catch(Exception e){msg("Error al guardar");}}).show()));l.addView(new android.view.View(this),new LinearLayout.LayoutParams(1,0,1));l.addView(heading("FB  SOLUTIONS",20,night?0xffa8d5ff:0xff174a80));l.addView(heading("Versión 2.2 · Aplicación independiente",12,night?0xffb5c8df:0xff526780));setContentView(l);}
+ void home(){LinearLayout l=panel();LinearLayout top=compactRow(l);small(top,"Copias · Drive",this::copies);small(top,night?"☀ Día":"☾ Noche",()->{getPreferences(0).edit().putBoolean("night",!night).putString("dirty","pending").apply();queueCopy();home();});TextView t=heading("TRABLISA",34,0xffffffff);t.setTypeface(null,1);t.setBackground(bg(0xff082b50,0xff17649b,18));t.setPadding(0,dp(24),0,dp(24));l.addView(t);l.addView(heading("Portal del empleado",24,night?0xffffffff:0xff12365b));space(l);LinearLayout r=compactRow(l);small(r,"Acceder al portal",()->choose(n->{selected=n;pending=null;verification=0;resetSubmitted=false;resetAuthorized=false;expiryPrompted=false;recoveryMode=false;portal();}));small(r,"Añadir usuario",()->edit(null));LinearLayout r2=compactRow(l);small(r2,"Editar usuario",()->choose(this::edit));small(r2,"Eliminar usuario",()->choose(n->new AlertDialog.Builder(this).setMessage("¿Eliminar "+n+"?").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,i)->{try{accounts.remove(n);emails.remove(n);labels.remove(n);save();}catch(Exception e){msg("Error al guardar");}}).show()));l.addView(new android.view.View(this),new LinearLayout.LayoutParams(1,0,1));l.addView(heading("FB  SOLUTIONS",20,night?0xffa8d5ff:0xff174a80));l.addView(heading("Versión 2.3 · Aplicación independiente",12,night?0xffb5c8df:0xff526780));setContentView(l);}
  void edit(String n){LinearLayout l=panel();EditText name=new EditText(this),u=new EditText(this),p=new EditText(this),mail=new EditText(this);for(EditText field:new EditText[]{name,u,p,mail}){field.setTextColor(night?0xffffffff:0xff12365b);field.setHintTextColor(night?0xffb5c8df:0xff526780);}name.setHint("Nombre");if(n!=null)name.setText(labels.optString(n,n));l.addView(name);u.setHint("Usuario");p.setHint("Contraseña");p.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);p.setTransformationMethod(null);if(n!=null){u.setText(n);p.setText(accounts.optString(n));}l.addView(u);l.addView(p);mail.setHint("Correo electrónico de recuperación");mail.setInputType(33);if(n!=null)mail.setText(emails.optString(n));l.addView(mail);new AlertDialog.Builder(this).setTitle("Credenciales").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,i)->{try{String s=u.getText().toString().trim();if(s.isEmpty()||p.length()==0){msg("Campos obligatorios");return;}String address=mail.getText().toString().trim();if(!address.isEmpty()&&!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()){msg("Correo no válido");return;}if(n!=null&&!n.equals(s)){accounts.remove(n);if(emails.has(n)){emails.put(s,emails.optString(n));emails.remove(n);}}if(n!=null&&!n.equals(s))labels.remove(n);labels.put(s,name.getText().toString().trim().isEmpty()?s:name.getText().toString().trim());accounts.put(s,p.getText().toString());if(address.isEmpty())emails.remove(s);else emails.put(s,address);save();}catch(Exception e){msg("Error al guardar");}}).show();}
  boolean trusted(String s){android.net.Uri u=android.net.Uri.parse(s);return "https".equals(u.getScheme())&&"trablisa.portaldelempleado.es".equalsIgnoreCase(u.getHost())&& (u.getPort()==-1||u.getPort()==443);}
  void email(String n){EditText e=new EditText(this);e.setInputType(33);e.setText(emails.optString(n));new AlertDialog.Builder(this).setTitle("Correo de recuperación").setView(e).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,i)->{String v=e.getText().toString().trim();if(!android.util.Patterns.EMAIL_ADDRESS.matcher(v).matches()){msg("Correo no válido");return;}try{emails.put(n,v);save();if(recoveryMode&&web!=null&&n.equals(selected))fillRecoveryEmail();}catch(Exception ex){msg("Error al guardar");}}).show();}
@@ -64,19 +65,86 @@ public class MainActivity extends Activity {
  void renew(){String old=accounts.optString(selected);java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+)$").matcher(old);String next=m.find()?old.substring(0,m.start())+new BigInteger(m.group()).add(BigInteger.ONE):old+"1";EditText e=new EditText(this);e.setInputType(145);e.setText(pending==null?next:pending);new AlertDialog.Builder(this).setTitle("Nueva contraseña propuesta").setMessage("Guarda aquí únicamente después de comprobar el acceso con la nueva contraseña.").setView(e).setNegativeButton("Cancelar",null).setPositiveButton("Guardar tras verificar",(d,i)->{try{accounts.put(selected,e.getText().toString());save();pending=null;recoveryMode=false;web.loadUrl(URL);}catch(Exception ex){msg("Error al guardar");}}).show();}
  private static final int EXPORT=901, IMPORT=902;
  private static final int MAX_COPY=4194304;
+ private static final java.util.concurrent.ExecutorService COPIES=java.util.concurrent.Executors.newSingleThreadExecutor();
+ SharedPreferences prefs(){return getPreferences(0);}
+ boolean linked(){return prefs().contains("driveUri");}
+ String protect(char[] password,android.net.Uri uri)throws Exception{
+   Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+   c.init(Cipher.ENCRYPT_MODE,key());
+   c.updateAAD(uri.toString().getBytes("UTF-8"));
+   java.nio.ByteBuffer buf=java.nio.charset.StandardCharsets.UTF_8.encode(java.nio.CharBuffer.wrap(password));
+   byte[] raw=new byte[buf.remaining()];buf.get(raw);
+   try{return Base64.encodeToString(c.getIV(),2)+":"+Base64.encodeToString(c.doFinal(raw),2);}
+   finally{java.util.Arrays.fill(raw,(byte)0);if(buf.hasArray())java.util.Arrays.fill(buf.array(),(byte)0);}
+ }
+ char[] reveal(String wrapped,String uri)throws Exception{
+   String[] parts=wrapped.split(":");
+   Cipher c=Cipher.getInstance("AES/GCM/NoPadding");
+   c.init(Cipher.DECRYPT_MODE,key(),new GCMParameterSpec(128,Base64.decode(parts[0],2)));
+   c.updateAAD(uri.getBytes("UTF-8"));
+   byte[] raw=c.doFinal(Base64.decode(parts[1],2));
+   try{
+     java.nio.CharBuffer buf=java.nio.charset.StandardCharsets.UTF_8.decode(java.nio.ByteBuffer.wrap(raw));
+     char[] pass=new char[buf.remaining()];buf.get(pass);
+     if(buf.hasArray())java.util.Arrays.fill(buf.array(),' ');
+     return pass;
+   }finally{java.util.Arrays.fill(raw,(byte)0);}
+ }
+ void queueCopy(){
+   if(!linked())return;
+   String token=java.util.UUID.randomUUID().toString();
+   prefs().edit().putString("dirty",token).apply();
+   String path=prefs().getString("driveUri","");
+   String wrapped=prefs().getString("driveKey","");
+   final byte[] snapshot;
+   try{snapshot=new JSONObject().put("accounts",accounts).put("emails",emails).put("labels",labels).put("night",prefs().getBoolean("night",false)).toString().getBytes("UTF-8");}
+   catch(Exception ex){msg("Copia pendiente. Vuelve a intentarlo.");return;}
+   COPIES.execute(()->{
+     char[] pass=null;
+     try{
+       if(!token.equals(prefs().getString("dirty","")))return;
+       if(snapshot.length>MAX_COPY-48)throw new java.io.IOException();
+       pass=reveal(wrapped,path);
+       byte[] encrypted=cryptCopy(true,snapshot,pass);
+       if(!token.equals(prefs().getString("dirty","")))return;
+       try(java.io.OutputStream out=getContentResolver().openOutputStream(android.net.Uri.parse(path),"wt")){out.write(encrypted);}
+       runOnUiThread(()->{
+         if(token.equals(prefs().getString("dirty","")))prefs().edit().remove("dirty").putLong("lastWrite",System.currentTimeMillis()).apply();
+       });
+     }catch(Exception ex){
+       runOnUiThread(()->{if(token.equals(prefs().getString("dirty","")))msg("Copia pendiente. Revisa Drive y pulsa Reintentar en Copias.");});
+     }finally{java.util.Arrays.fill(snapshot,(byte)0);if(pass!=null)java.util.Arrays.fill(pass,' ');}
+   });
+ }
  void copies(){
-   new AlertDialog.Builder(this).setTitle("Copia de seguridad")
-     .setMessage("Incluye usuarios, contraseñas, nombres, correos y modo de pantalla. Elige Google Drive en el selector de archivos. Repite la copia después de cada cambio.")
-     .setPositiveButton("Guardar en Drive",(d,i)->pickCopy(true))
-     .setNeutralButton("Restaurar",(d,i)->pickCopy(false))
-     .setNegativeButton("Cancelar",null).show();
+   if(!linked()){
+     new AlertDialog.Builder(this).setTitle("Copia automática")
+       .setMessage("Elige Google Drive y crea un archivo cifrado. Cada cambio sustituirá su contenido, incluso si eliminas el último usuario. Si ya tienes una copia, usa Restaurar para reutilizarla.")
+       .setPositiveButton("Activar",(d,i)->pickCopy(true))
+       .setNeutralButton("Restaurar",(d,i)->pickCopy(false))
+       .setNegativeButton("Cancelar",null).show();
+     return;
+   }
+   String status=prefs().contains("dirty")?"Copia pendiente":"Última escritura: "+java.text.DateFormat.getDateTimeInstance().format(new java.util.Date(prefs().getLong("lastWrite",0)));
+   new AlertDialog.Builder(this).setTitle("Copia automática activa\n"+status)
+     .setItems(new String[]{prefs().contains("dirty")?"Reintentar":"Actualizar ahora","Restaurar desde archivo","Desactivar copia automática"},(d,i)->{
+       if(i==0){queueCopy();msg("Actualizando copia…");}
+       else if(i==1)pickCopy(false);
+       else new AlertDialog.Builder(this).setMessage("¿Desactivar las copias? El archivo permanecerá en Drive.").setNegativeButton("Cancelar",null).setPositiveButton("Desactivar",(x,y)->disconnect()).show();
+     }).setNegativeButton("Cerrar",null).show();
+ }
+ void disconnect(){
+   String previous=prefs().getString("driveUri","");
+   prefs().edit().remove("driveUri").remove("driveKey").remove("dirty").remove("lastWrite").apply();
+   if(!previous.isEmpty())try{getContentResolver().releasePersistableUriPermission(android.net.Uri.parse(previous),3);}catch(Exception ignored){}
  }
  void pickCopy(boolean writing){
    if(writing && accounts.length()==0){msg("Añade un usuario antes de crear la copia.");return;}
    Intent intent=new Intent(writing?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
    intent.addCategory(Intent.CATEGORY_OPENABLE);
+   intent.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION|Intent.FLAG_GRANT_WRITE_URI_PERMISSION|Intent.FLAG_GRANT_PERSISTABLE_URI_PERMISSION);
    intent.setType(writing?"application/octet-stream":"*/*");
-   if(writing)intent.putExtra(Intent.EXTRA_TITLE,"Portal-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".portal");
+   if(writing)intent.putExtra(Intent.EXTRA_TITLE,"Portal-empleado.portal");
    try{startActivityForResult(intent,writing?EXPORT:IMPORT);}
    catch(ActivityNotFoundException ex){msg("No hay selector de archivos disponible.");}
  }
@@ -131,11 +199,17 @@ public class MainActivity extends Activity {
    try{snapshot=writing?new JSONObject().put("accounts",accounts).put("emails",emails).put("labels",labels).put("night",night).toString().getBytes("UTF-8"):null;}
    catch(Exception e){java.util.Arrays.fill(pass,' ');msg("No se pudo preparar la copia.");return;}
    AlertDialog busy=new AlertDialog.Builder(this).setMessage(writing?"Cifrando y guardando…":"Verificando la copia…").setCancelable(false).show();
-   new Thread(()->{
+   COPIES.execute(()->{
      JSONObject decoded=null;boolean success=false;
+     String wrapped=null;
+     try{
+       getContentResolver().takePersistableUriPermission(uri,3);
+       wrapped=protect(pass,uri);
+     }catch(Exception ignored){}
+     final String secret=wrapped;
      try{
        if(writing){
-         if(snapshot.length>MAX_COPY-48)throw new java.io.IOException();
+         if(secret==null||snapshot.length>MAX_COPY-48)throw new java.io.IOException();
          byte[] encrypted=cryptCopy(true,snapshot,pass);
          try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){out.write(encrypted);}
        }else{
@@ -146,7 +220,7 @@ public class MainActivity extends Activity {
          }
          byte[] plain=cryptCopy(false,bytes.toByteArray(),pass);
          try{decoded=new JSONObject(new String(plain,"UTF-8"));}finally{java.util.Arrays.fill(plain,(byte)0);}
-         if(decoded.getJSONObject("accounts").length()==0)throw new java.io.IOException();
+         
          for(String group:new String[]{"accounts","emails","labels"}){
            JSONObject obj=decoded.getJSONObject(group);
            java.util.Iterator<String> it=obj.keys();
@@ -161,20 +235,25 @@ public class MainActivity extends Activity {
        if(isDestroyed()||isFinishing())return;
        busy.dismiss();
        if(!ok){msg(writing?"No se guardó la copia. Revisa la ubicación y vuelve a intentarlo.":"No se pudo abrir la copia. Comprueba el archivo y la contraseña.");return;}
-       if(writing){msg("Copia cifrada guardada. Comprueba que Drive haya terminado de sincronizar.");return;}
+       if(writing){bindCopy(uri,secret);msg("Copia automática activada. Comprueba la sincronización en Drive.");return;}
        new AlertDialog.Builder(this).setTitle("Restaurar "+payload.optJSONObject("accounts").length()+" usuario(s)")
-         .setMessage("Se sustituirán todos los usuarios y ajustes actuales por los de la copia. ¿Continuar?")
-         .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,i)->restoreCopy(payload)).show();
+         .setMessage("Se sustituirán todos los usuarios y ajustes actuales por los de la copia. "+(secret==null?"La copia automática se desactivará porque falta permiso de escritura.":"Los próximos cambios actualizarán este archivo. Usa un solo teléfono para editarlo."))
+         .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,i)->restoreCopy(payload,uri,secret)).show();
      });
-   }).start();
+   });
  }
- void restoreCopy(JSONObject payload){
+ void bindCopy(android.net.Uri uri,String secret){
+   if(linked()&&!uri.toString().equals(prefs().getString("driveUri","")))disconnect();
+   prefs().edit().putString("driveUri",uri.toString()).putString("driveKey",secret).remove("dirty").putLong("lastWrite",System.currentTimeMillis()).apply();
+ }
+ void restoreCopy(JSONObject payload,android.net.Uri uri,String secret){
    JSONObject a=accounts,e=emails,l=labels;
    try{
      accounts=payload.getJSONObject("accounts");emails=payload.getJSONObject("emails");labels=payload.getJSONObject("labels");
-     save();
+     storeVault(false);
    }catch(Exception error){accounts=a;emails=e;labels=l;msg("No se pudo guardar la restauración.");return;}
+   if(secret!=null)bindCopy(uri,secret);else disconnect();
    getPreferences(0).edit().putBoolean("night",payload.optBoolean("night")).apply();
-   selected=null;pending=null;verification++;web=null;home();msg("Copia restaurada.");
+   selected=null;pending=null;verification++;web=null;home();msg(secret==null?"Copia restaurada. Activa la copia automática.":"Copia restaurada. Copia automática activa.");
  }
 }
