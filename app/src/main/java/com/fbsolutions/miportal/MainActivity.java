@@ -26,7 +26,7 @@ public class MainActivity extends Activity {
  void msg(String s){Toast.makeText(this,s,Toast.LENGTH_LONG).show();}
  public void onCreate(Bundle b){super.onCreate(b);getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_SECURE);try{load();unlock();}catch(Exception e){msg("No se pueden abrir las credenciales");finish();}}
  void unlock(){android.app.KeyguardManager k=(android.app.KeyguardManager)getSystemService(KEYGUARD_SERVICE);if(k.isDeviceSecure()){Intent i=k.createConfirmDeviceCredentialIntent("Mi Portal Trablisa","Confirma tu identidad");if(i!=null){startActivityForResult(i,42);return;}}msg("Configura un bloqueo de pantalla para proteger tus credenciales");finish();}
- @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==724){savePdfResult(result,data);return;}if(request==42){if(result==RESULT_OK){home();handleIncoming(getIntent());}else finish();}}
+ @Override protected void onActivityResult(int request,int result,Intent data){super.onActivityResult(request,result,data);if(request==EXPORT||request==IMPORT){if(result==RESULT_OK&&data!=null&&data.getData()!=null&&"content".equals(data.getData().getScheme()))copyPassword(request==EXPORT,data.getData());return;}if(request==724){savePdfResult(result,data);return;}if(request==42){if(result==RESULT_OK){home();handleIncoming(getIntent());}else finish();}}
  void handleIncoming(Intent i){if(i==null)return;String url=null;if(Intent.ACTION_VIEW.equals(i.getAction()))url=i.getDataString();else if(Intent.ACTION_SEND.equals(i.getAction())){String s=i.getStringExtra(Intent.EXTRA_TEXT);if(s!=null){java.util.regex.Matcher m=java.util.regex.Pattern.compile("https://[^\\s<>\"']+").matcher(s);while(m.find()){if(trusted(m.group())){url=m.group();break;}}}}if(url==null||!trusted(url))return;final String link=url;choose(n->{new AlertDialog.Builder(this).setTitle("Abrir recuperación").setMessage("Confirma el usuario y el enlace de recuperación antes de continuar.").setNegativeButton("Cancelar",null).setPositiveButton("Abrir",(d,j)->{if(!n.equals(selected)||pending==null) {selected=n;pending=nextPassword();} recoveryMode=false;resetSubmitted=false;resetAuthorized=true;verification=0;portal(link);}).show();});}
  boolean night=false;
  int dp(int n){return (int)(n*getResources().getDisplayMetrics().density);}
@@ -39,7 +39,7 @@ public class MainActivity extends Activity {
  LinearLayout compactRow(LinearLayout parent){LinearLayout r=new LinearLayout(this);r.setOrientation(0);r.setBaselineAligned(false);r.setGravity(android.view.Gravity.CENTER_VERTICAL);parent.addView(r,new LinearLayout.LayoutParams(-1,-2));return r;}
  void small(LinearLayout r,String label,Runnable action){Button b=new Button(this);b.setText(label);b.setAllCaps(false);b.setTextSize(12);b.setGravity(android.view.Gravity.CENTER);b.setIncludeFontPadding(false);b.setMaxLines(2);b.setEllipsize(android.text.TextUtils.TruncateAt.END);b.setTextColor(0xffffffff);b.setBackground(bg(0xff174a80,0xff2474ae,12));b.setPadding(4,0,4,0);b.setMinHeight(0);b.setMinimumHeight(0);b.setOnClickListener(v->action.run());LinearLayout.LayoutParams lp=new LinearLayout.LayoutParams(0,dp(48),1);lp.setMargins(dp(3),dp(4),dp(3),dp(4));r.addView(b,lp);}
  void space(LinearLayout l){l.addView(new android.view.View(this),new LinearLayout.LayoutParams(1,(int)(40*getResources().getDisplayMetrics().density)));}
- void home(){LinearLayout l=panel();LinearLayout top=compactRow(l);small(top,night?"☀ Día":"☾ Noche",()->{getPreferences(0).edit().putBoolean("night",!night).apply();home();});TextView t=heading("TRABLISA",34,0xffffffff);t.setTypeface(null,1);t.setBackground(bg(0xff082b50,0xff17649b,18));t.setPadding(0,dp(24),0,dp(24));l.addView(t);l.addView(heading("Portal del empleado",24,night?0xffffffff:0xff12365b));space(l);LinearLayout r=compactRow(l);small(r,"Acceder al portal",()->choose(n->{selected=n;pending=null;verification=0;resetSubmitted=false;resetAuthorized=false;expiryPrompted=false;recoveryMode=false;portal();}));small(r,"Añadir usuario",()->edit(null));LinearLayout r2=compactRow(l);small(r2,"Editar usuario",()->choose(this::edit));small(r2,"Eliminar usuario",()->choose(n->new AlertDialog.Builder(this).setMessage("¿Eliminar "+n+"?").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,i)->{try{accounts.remove(n);emails.remove(n);labels.remove(n);save();}catch(Exception e){msg("Error al guardar");}}).show()));l.addView(new android.view.View(this),new LinearLayout.LayoutParams(1,0,1));l.addView(heading("FB  SOLUTIONS",20,night?0xffa8d5ff:0xff174a80));l.addView(heading("Versión 2.1 · Aplicación independiente",12,night?0xffb5c8df:0xff526780));setContentView(l);}
+ void home(){LinearLayout l=panel();LinearLayout top=compactRow(l);small(top,"Copias · Drive",this::copies);small(top,night?"☀ Día":"☾ Noche",()->{getPreferences(0).edit().putBoolean("night",!night).apply();home();});TextView t=heading("TRABLISA",34,0xffffffff);t.setTypeface(null,1);t.setBackground(bg(0xff082b50,0xff17649b,18));t.setPadding(0,dp(24),0,dp(24));l.addView(t);l.addView(heading("Portal del empleado",24,night?0xffffffff:0xff12365b));space(l);LinearLayout r=compactRow(l);small(r,"Acceder al portal",()->choose(n->{selected=n;pending=null;verification=0;resetSubmitted=false;resetAuthorized=false;expiryPrompted=false;recoveryMode=false;portal();}));small(r,"Añadir usuario",()->edit(null));LinearLayout r2=compactRow(l);small(r2,"Editar usuario",()->choose(this::edit));small(r2,"Eliminar usuario",()->choose(n->new AlertDialog.Builder(this).setMessage("¿Eliminar "+n+"?").setNegativeButton("Cancelar",null).setPositiveButton("Eliminar",(d,i)->{try{accounts.remove(n);emails.remove(n);labels.remove(n);save();}catch(Exception e){msg("Error al guardar");}}).show()));l.addView(new android.view.View(this),new LinearLayout.LayoutParams(1,0,1));l.addView(heading("FB  SOLUTIONS",20,night?0xffa8d5ff:0xff174a80));l.addView(heading("Versión 2.2 · Aplicación independiente",12,night?0xffb5c8df:0xff526780));setContentView(l);}
  void edit(String n){LinearLayout l=panel();EditText name=new EditText(this),u=new EditText(this),p=new EditText(this),mail=new EditText(this);for(EditText field:new EditText[]{name,u,p,mail}){field.setTextColor(night?0xffffffff:0xff12365b);field.setHintTextColor(night?0xffb5c8df:0xff526780);}name.setHint("Nombre");if(n!=null)name.setText(labels.optString(n,n));l.addView(name);u.setHint("Usuario");p.setHint("Contraseña");p.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD);p.setTransformationMethod(null);if(n!=null){u.setText(n);p.setText(accounts.optString(n));}l.addView(u);l.addView(p);mail.setHint("Correo electrónico de recuperación");mail.setInputType(33);if(n!=null)mail.setText(emails.optString(n));l.addView(mail);new AlertDialog.Builder(this).setTitle("Credenciales").setView(l).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,i)->{try{String s=u.getText().toString().trim();if(s.isEmpty()||p.length()==0){msg("Campos obligatorios");return;}String address=mail.getText().toString().trim();if(!address.isEmpty()&&!android.util.Patterns.EMAIL_ADDRESS.matcher(address).matches()){msg("Correo no válido");return;}if(n!=null&&!n.equals(s)){accounts.remove(n);if(emails.has(n)){emails.put(s,emails.optString(n));emails.remove(n);}}if(n!=null&&!n.equals(s))labels.remove(n);labels.put(s,name.getText().toString().trim().isEmpty()?s:name.getText().toString().trim());accounts.put(s,p.getText().toString());if(address.isEmpty())emails.remove(s);else emails.put(s,address);save();}catch(Exception e){msg("Error al guardar");}}).show();}
  boolean trusted(String s){android.net.Uri u=android.net.Uri.parse(s);return "https".equals(u.getScheme())&&"trablisa.portaldelempleado.es".equalsIgnoreCase(u.getHost())&& (u.getPort()==-1||u.getPort()==443);}
  void email(String n){EditText e=new EditText(this);e.setInputType(33);e.setText(emails.optString(n));new AlertDialog.Builder(this).setTitle("Correo de recuperación").setView(e).setNegativeButton("Cancelar",null).setPositiveButton("Guardar",(d,i)->{String v=e.getText().toString().trim();if(!android.util.Patterns.EMAIL_ADDRESS.matcher(v).matches()){msg("Correo no válido");return;}try{emails.put(n,v);save();if(recoveryMode&&web!=null&&n.equals(selected))fillRecoveryEmail();}catch(Exception ex){msg("Error al guardar");}}).show();}
@@ -62,4 +62,119 @@ public class MainActivity extends Activity {
  void confirmUnverified(String user,String proposed){new AlertDialog.Builder(this).setTitle("Confirmar nueva contraseña").setMessage("No se ha podido verificar el acceso automáticamente. Guarda la nueva contraseña solo si el portal ha confirmado el cambio o has comprobado que funciona.").setNegativeButton("Cancelar",null).setPositiveButton("Guardar nueva contraseña",(d,i)->{if(!user.equals(selected)||!proposed.equals(pending))return;String old=accounts.optString(user);try{accounts.put(user,proposed);save();pending=null;resetSubmitted=false;resetAuthorized=false;verification=0;recoveryMode=false;msg("Nueva contraseña guardada");portal();}catch(Exception ex){try{accounts.put(user,old);}catch(Exception ignored){}msg("No se pudo guardar la contraseña");}}).show();}
  void verifyLogin(WebView w,String user,String proposed){if(web!=w||!user.equals(selected)||!proposed.equals(pending))return;if(verification==0){verification=1;CookieManager.getInstance().removeAllCookies(v->{if(web==w&&verification==1)w.loadUrl(URL);});return;}if(verification==1){w.evaluateJavascript("(function(){if(location.origin!=='https://trablisa.portaldelempleado.es')return false;let p=[...document.querySelectorAll('input[type=password],input[data-visible-password]')].filter(e=>e.getClientRects().length);if(p.length!==1)return false;let f=p[0].form;if(!f)return false;let u=f.querySelector('input[autocomplete=username],input[name*=usuario i],input[name*=user i],input[type=email],input[type=text]');let b=[...f.querySelectorAll('button,input[type=submit]')].filter(e=>!e.disabled&&e.getClientRects().length&&/^(entrar|acceder|iniciar sesión|aceptar|login)$/i.test((e.innerText||e.value||'').trim()));if(!u||b.length!==1)return false;for(let [e,v] of [[u,"+JSONObject.quote(user)+"],[p[0],"+JSONObject.quote(proposed)+"]]){if(e.type==='password'){e.type='text';e.setAttribute('data-visible-password','1');}e.value=v;e.dispatchEvent(new Event('input',{bubbles:true}));e.dispatchEvent(new Event('change',{bubbles:true}));}b[0].click();return true;})()",v->{if(web!=w)return;if("true".equals(v)){verification=2;w.postDelayed(()->{if(web==w)verifyLogin(w,user,proposed);},2500);}else {verification=3;confirmUnverified(user,proposed);}});return;}if(verification!=2)return;w.evaluateJavascript("(function(){if(location.origin!=='https://trablisa.portaldelempleado.es')return false;return !document.querySelector('input[type=password],input[data-visible-password]')&&[...document.querySelectorAll('a,button')].some(e=>e.getClientRects().length&&/^(cerrar sesión|salir de la sesión|logout)$/i.test((e.innerText||e.getAttribute('aria-label')||'').trim()));})()",v->{if(web!=w||verification!=2||!proposed.equals(pending))return;verification=3;if(!"true".equals(v)){confirmUnverified(user,proposed);return;}String old=accounts.optString(user);try{accounts.put(user,proposed);save();pending=null;resetSubmitted=false;resetAuthorized=false;verification=0;msg("Nueva contraseña verificada y guardada");CookieManager.getInstance().removeAllCookies(cleared->{if(web==w)w.loadUrl(URL);});}catch(Exception ex){try{accounts.put(user,old);}catch(Exception ignored){}msg("No se pudo guardar la nueva contraseña");}});}
  void renew(){String old=accounts.optString(selected);java.util.regex.Matcher m=java.util.regex.Pattern.compile("(\\d+)$").matcher(old);String next=m.find()?old.substring(0,m.start())+new BigInteger(m.group()).add(BigInteger.ONE):old+"1";EditText e=new EditText(this);e.setInputType(145);e.setText(pending==null?next:pending);new AlertDialog.Builder(this).setTitle("Nueva contraseña propuesta").setMessage("Guarda aquí únicamente después de comprobar el acceso con la nueva contraseña.").setView(e).setNegativeButton("Cancelar",null).setPositiveButton("Guardar tras verificar",(d,i)->{try{accounts.put(selected,e.getText().toString());save();pending=null;recoveryMode=false;web.loadUrl(URL);}catch(Exception ex){msg("Error al guardar");}}).show();}
+ private static final int EXPORT=901, IMPORT=902;
+ private static final int MAX_COPY=4194304;
+ void copies(){
+   new AlertDialog.Builder(this).setTitle("Copia de seguridad")
+     .setMessage("Incluye usuarios, contraseñas, nombres, correos y modo de pantalla. Elige Google Drive en el selector de archivos. Repite la copia después de cada cambio.")
+     .setPositiveButton("Guardar en Drive",(d,i)->pickCopy(true))
+     .setNeutralButton("Restaurar",(d,i)->pickCopy(false))
+     .setNegativeButton("Cancelar",null).show();
+ }
+ void pickCopy(boolean writing){
+   if(writing && accounts.length()==0){msg("Añade un usuario antes de crear la copia.");return;}
+   Intent intent=new Intent(writing?Intent.ACTION_CREATE_DOCUMENT:Intent.ACTION_OPEN_DOCUMENT);
+   intent.addCategory(Intent.CATEGORY_OPENABLE);
+   intent.setType(writing?"application/octet-stream":"*/*");
+   if(writing)intent.putExtra(Intent.EXTRA_TITLE,"Portal-"+new java.text.SimpleDateFormat("yyyyMMdd-HHmmss",java.util.Locale.ROOT).format(new java.util.Date())+".portal");
+   try{startActivityForResult(intent,writing?EXPORT:IMPORT);}
+   catch(ActivityNotFoundException ex){msg("No hay selector de archivos disponible.");}
+ }
+ EditText copyField(String hint){
+   EditText field=new EditText(this);
+   field.setHint(hint);
+   field.setInputType(InputType.TYPE_CLASS_TEXT|InputType.TYPE_TEXT_VARIATION_PASSWORD);
+   field.setImportantForAutofill(android.view.View.IMPORTANT_FOR_AUTOFILL_NO);
+   field.setSaveEnabled(false);
+   return field;
+ }
+ void copyPassword(boolean writing,android.net.Uri uri){
+   LinearLayout box=new LinearLayout(this);box.setOrientation(LinearLayout.VERTICAL);
+   box.setPadding(dp(20),0,dp(20),0);
+   EditText first=copyField("Contraseña de la copia"),again=copyField("Repetir contraseña");
+   box.addView(first);if(writing)box.addView(again);
+   AlertDialog dialog=new AlertDialog.Builder(this).setTitle(writing?"Proteger la copia":"Abrir la copia")
+     .setMessage(writing?"Usa al menos 12 caracteres. Guarda la contraseña por separado. Sin ella no podrás recuperar la copia.":"Introduce la contraseña que elegiste al guardar la copia.")
+     .setView(box).setNegativeButton("Cancelar",null).setPositiveButton(writing?"Guardar":"Abrir",null).show();
+   dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(v->{
+     if(first.length()<12){first.setError("Mínimo 12 caracteres");return;}
+     if(writing&&!android.text.TextUtils.equals(first.getText(),again.getText())){again.setError("Las contraseñas no coinciden");return;}
+     char[] pass=new char[first.length()];first.getText().getChars(0,pass.length,pass,0);
+     first.setText("");again.setText("");dialog.dismiss();
+     transferCopy(writing,uri,pass);
+   });
+ }
+ static byte[] cryptCopy(boolean writing,byte[] input,char[] pass)throws Exception{
+   byte[] header=new byte[32];
+   if(writing){
+     new java.security.SecureRandom().nextBytes(header);
+     header[0]='P';header[1]='E';header[2]='C';header[3]=1;
+   }else{
+     if(input.length<48||input[0]!='P'||input[1]!='E'||input[2]!='C'||input[3]!=1)throw new java.io.IOException();
+     System.arraycopy(input,0,header,0,32);
+   }
+   javax.crypto.spec.PBEKeySpec spec=new javax.crypto.spec.PBEKeySpec(pass,java.util.Arrays.copyOfRange(header,4,20),600000,256);
+   byte[] raw;
+   try{raw=SecretKeyFactory.getInstance("PBKDF2WithHmacSHA256").generateSecret(spec).getEncoded();}
+   finally{spec.clearPassword();}
+   Cipher cipher=Cipher.getInstance("AES/GCM/NoPadding");
+   try{cipher.init(writing?Cipher.ENCRYPT_MODE:Cipher.DECRYPT_MODE,new javax.crypto.spec.SecretKeySpec(raw,"AES"),new GCMParameterSpec(128,header,20,12));}
+   finally{java.util.Arrays.fill(raw,(byte)0);}
+   cipher.updateAAD(header);
+   if(!writing)return cipher.doFinal(input,32,input.length-32);
+   byte[] result=java.util.Arrays.copyOf(header,48+input.length);
+   cipher.doFinal(input,0,input.length,result,32);
+   return result;
+ }
+ void transferCopy(boolean writing,android.net.Uri uri,char[] pass){
+   final byte[] snapshot;
+   try{snapshot=writing?new JSONObject().put("accounts",accounts).put("emails",emails).put("labels",labels).put("night",night).toString().getBytes("UTF-8"):null;}
+   catch(Exception e){java.util.Arrays.fill(pass,' ');msg("No se pudo preparar la copia.");return;}
+   AlertDialog busy=new AlertDialog.Builder(this).setMessage(writing?"Cifrando y guardando…":"Verificando la copia…").setCancelable(false).show();
+   new Thread(()->{
+     JSONObject decoded=null;boolean success=false;
+     try{
+       if(writing){
+         if(snapshot.length>MAX_COPY-48)throw new java.io.IOException();
+         byte[] encrypted=cryptCopy(true,snapshot,pass);
+         try(java.io.OutputStream out=getContentResolver().openOutputStream(uri,"wt")){out.write(encrypted);}
+       }else{
+         java.io.ByteArrayOutputStream bytes=new java.io.ByteArrayOutputStream();
+         try(java.io.InputStream in=getContentResolver().openInputStream(uri)){
+           byte[] buf=new byte[8192];int count;
+           while((count=in.read(buf))!=-1){if(bytes.size()+count>MAX_COPY)throw new java.io.IOException();bytes.write(buf,0,count);}
+         }
+         byte[] plain=cryptCopy(false,bytes.toByteArray(),pass);
+         try{decoded=new JSONObject(new String(plain,"UTF-8"));}finally{java.util.Arrays.fill(plain,(byte)0);}
+         if(decoded.getJSONObject("accounts").length()==0)throw new java.io.IOException();
+         for(String group:new String[]{"accounts","emails","labels"}){
+           JSONObject obj=decoded.getJSONObject(group);
+           java.util.Iterator<String> it=obj.keys();
+           while(it.hasNext()){String k=it.next();if(k.trim().isEmpty()||!(obj.get(k) instanceof String))throw new java.io.IOException();}
+         }
+         decoded.getBoolean("night");
+       }
+       success=true;
+     }catch(Exception ignored){}finally{java.util.Arrays.fill(pass,' ');if(snapshot!=null)java.util.Arrays.fill(snapshot,(byte)0);}
+     final JSONObject payload=decoded;final boolean ok=success;
+     runOnUiThread(()->{
+       if(isDestroyed()||isFinishing())return;
+       busy.dismiss();
+       if(!ok){msg(writing?"No se guardó la copia. Revisa la ubicación y vuelve a intentarlo.":"No se pudo abrir la copia. Comprueba el archivo y la contraseña.");return;}
+       if(writing){msg("Copia cifrada guardada. Comprueba que Drive haya terminado de sincronizar.");return;}
+       new AlertDialog.Builder(this).setTitle("Restaurar "+payload.optJSONObject("accounts").length()+" usuario(s)")
+         .setMessage("Se sustituirán todos los usuarios y ajustes actuales por los de la copia. ¿Continuar?")
+         .setNegativeButton("Cancelar",null).setPositiveButton("Restaurar",(d,i)->restoreCopy(payload)).show();
+     });
+   }).start();
+ }
+ void restoreCopy(JSONObject payload){
+   JSONObject a=accounts,e=emails,l=labels;
+   try{
+     accounts=payload.getJSONObject("accounts");emails=payload.getJSONObject("emails");labels=payload.getJSONObject("labels");
+     save();
+   }catch(Exception error){accounts=a;emails=e;labels=l;msg("No se pudo guardar la restauración.");return;}
+   getPreferences(0).edit().putBoolean("night",payload.optBoolean("night")).apply();
+   selected=null;pending=null;verification++;web=null;home();msg("Copia restaurada.");
+ }
 }
